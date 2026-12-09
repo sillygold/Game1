@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>몬스터 콜로세움 매니저 v5.3</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --panel: #131a2a;
+    --card: #1a2438;
+    --border: #2a3958;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --gold: #fbbf24;
+    --danger: #f87171;
+    --success: #34d399;
+    --purple: #c084fc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
+  body { background: var(--bg); color: var(--text); max-width: 540px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; padding-bottom: 72px; user-select: none; }
+
+  /* Top Bar */
+  .top-bar { position: sticky; top: 0; z-index: 50; background: rgba(11,15,25,0.95); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); padding: 8px 10px; }
+  .top-row { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; }
+  .top-row + .top-row { margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .pill { background: var(--card); border: 1px solid var(--border); padding: 3px 7px; border-radius: 6px; display: inline-flex; align-items: center; gap: 3px; }
+  .btn-mini { background: #1e293b; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .btn-mini:active { transform: scale(0.95); }
+
+  /* Arena */
+  .arena-wrap { padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .arena-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+  .synergy-badge { background: rgba(251, 191, 36, 0.15); border: 1px solid var(--gold); color: var(--gold); padding: 2px 8px; border-radius: 99px; font-size: 11px; }
+  canvas#arenaCanvas { width: 100%; height: 220px; background: radial-gradient(circle at center, #182238 0%, #0d1322 100%); border: 1px solid var(--border); border-radius: 10px; display: block; }
+
+  /* Action Bar */
+  .action-bar { display: flex; gap: 6px; margin-top: 8px; }
+  select.bet-select { background: var(--card); color: var(--gold); border: 1px solid var(--border); border-radius: 8px; padding: 0 8px; font-size: 12px; font-weight: 700; }
+  .btn-fight { flex: 1; background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; border: none; border-radius: 8px; padding: 11px; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 12px rgba(239,68,68,0.35); }
+  .btn-fight:disabled { background: #334155; box-shadow: none; color: #94a3b8; cursor: not-allowed; }
+  .btn-speed { background: var(--card); color: var(--gold); border: 1px solid var(--border); border-radius: 8px; padding: 0 11px; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .sound-hint { margin-top: 6px; background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.25); color: #bae6fd; font-size: 11px; padding: 4px 8px; border-radius: 6px; text-align: center; }
+
+  /* Log Strip */
+  .battle-log { font-size: 11px; color: #cbd5e1; background: #090d16; padding: 5px 8px; border-radius: 6px; margin-top: 6px; height: 26px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 1px solid #1e293b; }
+
+  /* Main Content */
+  .content { padding: 10px; flex: 1; }
+  .guild-banner { background: linear-gradient(90deg, rgba(56,189,248,0.12), rgba(192,132,252,0.12)); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+
+  /* Roster Grid */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .mon-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 9px; position: relative; transition: 0.15s; }
+  .mon-card.deployed { border-color: var(--success); box-shadow: inset 0 0 0 1px rgba(52,211,153,0.35); }
+  .mon-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .mon-name { font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 4px; }
+  .grade-tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; font-weight: 800; background: #334155; color: #fff; }
+  .grade-D { background: #475569; }
+  .grade-C { background: #0284c7; }
+  .grade-B { background: #7c3aed; }
+  .grade-A { background: #d97706; }
+  .grade-S { background: #e11d48; }
+  .mon-sub { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .pos-btn { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; border: 1px solid; cursor: pointer; }
+  .pos-front { background: rgba(56,189,248,0.15); border-color: var(--accent); color: var(--accent); }
+  .pos-back { background: rgba(251,191,36,0.15); border-color: var(--gold); color: var(--gold); }
+  .trait-tag { font-size: 10px; color: var(--gold); background: rgba(251,191,36,0.1); padding: 1px 5px; border-radius: 4px; }
+  .stat-row { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; margin-bottom: 5px; }
+  .exp-bar { height: 4px; background: #0f172a; border-radius: 2px; overflow: hidden; margin-bottom: 7px; }
+  .exp-fill { height: 100%; background: var(--accent); }
+  .card-btns { display: flex; gap: 5px; }
+  .btn-deploy { flex: 1; padding: 6px; border: none; border-radius: 6px; font-size: 12px; font-weight: 800; cursor: pointer; background: var(--success); color: #064e3b; }
+  .btn-deploy.active { background: #475569; color: #f8fafc; }
+  .btn-sell { padding: 6px 8px; border: none; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; background: rgba(248,113,113,0.2); color: var(--danger); }
+
+  /* Shop & Tabs */
+  .shop-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .btn-buy { background: var(--gold); color: #451a03; border: none; border-radius: 7px; padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .btn-buy:disabled { background: #334155; color: #64748b; }
+
+  /* Bottom Nav */
+  .bottom-nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 540px; background: rgba(15,23,42,0.98); border-top: 1px solid var(--border); display: flex; z-index: 50; }
+  .nav-btn { flex: 1; padding: 11px 4px; background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; border-top: 2px solid transparent; }
+  .nav-btn.active { color: var(--accent); border-top-color: var(--accent); background: rgba(56,189,248,0.06); }
+
+  /* Modal */
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 100; display: none; justify-content: center; align-items: center; padding: 14px; }
+  .modal-bg.open { display: flex; }
+  .modal-box { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; width: 100%; max-width: 460px; max-height: 88vh; overflow-y: auto; padding: 16px; }
+  .modal-title { font-size: 16px; font-weight: 800; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .archetype-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 8px; cursor: pointer; transition: 0.15s; }
+  .archetype-card:hover, .archetype-card.selected { border-color: var(--accent); background: rgba(56,189,248,0.1); }
+  .ban-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
+  .ban-item { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; cursor: pointer; }
+  .ban-item:hover { border-color: var(--danger); background: rgba(248,113,113,0.12); }
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="top-row">
+    <span class="pill" id="roundPill">1/20R | 브론즈</span>
+    <span class="pill" style="color:var(--gold)">💰 <span id="goldText">600</span>G</span>
+    <button class="btn-mini" id="soundToggleBtn" onclick="toggleSound()">🔊</button>
+    <button class="btn-mini" onclick="openModal('hallModal')">🏆전당</button>
+    <button class="btn-mini" onclick="openModal('synergyModal')">✨시너지</button>
+    <button class="btn-mini" onclick="openModal('codexModal')">📖도감</button>
+    <button class="btn-mini" onclick="openStartSetupModal()">🔄</button>
+  </div>
+  <div class="top-row">
+    <span id="debtText">💸 3R 빚 400G (3R남음)</span>
+    <span id="ascText">승천 0</span>
+    <span id="seasonText" style="color:var(--accent)">📜 표준 메타</span>
+  </div>
+</div>
+
+<div class="arena-wrap">
+  <div class="arena-header">
+    <span>🏟️ 3v3 (<span id="deployCount">3</span>/3)</span>
+    <span class="synergy-badge" id="activeSynergyText">⚖️ 황금 밸런스</span>
+    <span id="battleStateText" style="color:var(--gold)">대기 중</span>
+  </div>
+  <canvas id="arenaCanvas" width="480" height="220"></canvas>
+  <div class="battle-log" id="battleLog">전투 준비 완료! 출전 진형과 시너지를 확인하세요.</div>
+  <div class="action-bar">
+    <select class="bet-select" id="betSelect">
+      <option value="0">베팅 0G</option>
+      <option value="100">베팅 100G</option>
+      <option value="250">베팅 250G</option>
+      <option value="500">베팅 500G</option>
+    </select>
+    <button class="btn-fight" id="fightBtn" onclick="startBanPick()">⚔️ 밴픽 및 출전 개시!</button>
+    <button class="btn-speed" id="speedBtn" onclick="toggleSpeed()">⏩ 1x</button>
+  </div>
+  <div class="sound-hint" id="soundHint">🔊 화면을 터치하면 Web Audio 사운드 & 16비트 투기장 BGM이 활성화됩니다!</div>
+</div>
+
+<div class="content" id="tabContent"></div>
+
+<div class="bottom-nav">
+  <button class="nav-btn active" onclick="switchTab('roster', this)">🛡️군단(<span id="rosterCountNav">4</span>/8)</button>
+  <button class="nav-btn" onclick="switchTab('shop', this)">🏪상점·합성</button>
+  <button class="nav-btn" onclick="switchTab('scout', this)">🔭정찰·오퍼</button>
+  <button class="nav-btn" onclick="switchTab('facility', this)">🏰시설·영혼석</button>
+</div>
+
+<!-- 시작 성향 및 길드 설정 모달 -->
+<div class="modal-bg open" id="startModal">
+  <div class="modal-box">
+    <div class="modal-title">
+      <span>🚩 새 원정단 창설 설정</span>
+      <span style="font-size:11px; color:var(--accent)" id="previewSeasonBadge">1~3R: 표준 메타</span>
+    </div>
+    <p style="font-size:12px; color:var(--muted); margin-bottom:10px;">초기 스타팅 팀 성향을 선택하세요. (전원 D등급 4마리 + 600G 동일 출발)</p>
+    <div id="archetypeList"></div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0; font-size:12px;">
+      <span>🔥 승천 난이도 (최대 해금: <b id="maxAscLabel">0</b>단계)</span>
+      <select id="ascSelect" class="bet-select" style="padding:5px 8px;"></select>
+    </div>
+    <button class="btn-fight" style="width:100%" onclick="confirmStartGame()">⚔️ 선택한 성향으로 출정하기</button>
+  </div>
+</div>
+
+<!-- 밴픽 모달 -->
+<div class="modal-bg" id="banModal">
+  <div class="modal-box">
+    <div class="modal-title"><span>🚫 전술 밴픽 (출전 금지 지명)</span></div>
+    <p style="font-size:12px; color:var(--muted);" id="banDesc">상대 엔트리 중 이번 라운드에 출전 금지할 마물 1마리를 선택하세요.</p>
+    <div class="ban-grid" id="enemyBanGrid"></div>
+  </div>
+</div>
+
+<!-- 시너지 표 모달 -->
+<div class="modal-bg" id="synergyModal">
+  <div class="modal-box">
+    <div class="modal-title"><span>✨ 종족/역할 시너지 도감</span><button class="btn-mini" onclick="closeModal('synergyModal')">닫기</button></div>
+    <div style="font-size:12px; line-height:1.6; color:#cbd5e1;">
+      <p><b>⚖️ 황금 밸런스 (탱커+딜러+서포터):</b> 아군 전체 공격력 +10%, 방어력 +10%, 초당 마나 +2</p>
+      <hr style="border-color:var(--border); margin:6px 0;">
+      <p><b>🔥 야수 맹공 (브루저/암살자 2인 이상):</b> 아군 공격속도 +18%, 치명타 확률 +12%</p>
+      <hr style="border-color:var(--border); margin:6px 0;">
+      <p><b>🛡️ 철벽 요새 (탱커 2인 이상):</b> 아군 최대 체력 +18%, 피격 피해 10% 반사</p>
+      <hr style="border-color:var(--border); margin:6px 0;">
+      <p><b>🔮 비전 공명 (마법사/서포터 2인 이상):</b> 스킬 위력 +22%, 전투 시작 마나 +30</p>
+      <hr style="border-color:var(--border); margin:6px 0;">
+      <p><b>🗡️ 그림자 습격 (원거리/암살자 2인 이상):</b> 치명타 피해 +35%, 회피율 +12%</p>
+    </div>
+  </div>
+</div>
+
+<!-- 도감 모달 -->
+<div class="modal-bg" id="codexModal">
+  <div class="modal-box">
+    <div class="modal-title"><span>📖 마물 도감 (15종)</span><button class="btn-mini" onclick="closeModal('codexModal')">닫기</button></div>
+    <div id="codexList" style="font-size:12px;"></div>
+  </div>
+</div>
+
+<!-- 명예의 전당 모달 -->
+<div class="modal-bg" id="hallModal">
+  <div class="modal-box">
+    <div class="modal-title"><span>🏆 명예의 전당 (20R 우승 기록)</span><button class="btn-mini" onclick="closeModal('hallModal')">닫기</button></div>
+    <div id="hallList" style="font-size:12px; color:#cbd5e1;"></div>
+  </div>
+</div>
+
+<!-- 20R 우승 정산 모달 -->
+<div class="modal-bg" id="victoryModal">
+  <div class="modal-box">
+    <div class="modal-title"><span>👑 20라운드 최종 결승 제패!</span></div>
+    <p style="font-size:12px; color:var(--gold); margin-bottom:8px;">우승 주역 3마리가 명예의 전당에 영구 등록되었습니다! 다음 회차로 유전자를 계승할 에이스 1마리를 선택하세요.</p>
+    <div id="inheritChoices" class="ban-grid"></div>
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <button class="btn-fight" style="background:linear-gradient(135deg,#0284c7,#2563eb);" onclick="finishVictoryRun()">🏆 영혼석 정산 & 새 회차</button>
+      <button class="btn-fight" onclick="enterAbyssMode()">🔥 심연의 투기장 (21R~)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================= 1. 데이터 및 마물 마스터 =================
+const MONSTERS = [
+  { id:'golem', name:'골렘', icon:'🗿', role:'탱커', hp:560, atk:34, def:37, spd:0.75, range:42, skill:'대지 방패', desc:'자신에게 보호막 +140 부여' },
+  { id:'archer', name:'스켈레톤 궁수', icon:'💀', role:'원거리', hp:260, atk:70, def:5, spd:1.15, range:165, skill:'관통 화살', desc:'가장 먼 적에게 210% 치명 사격' },
+  { id:'slime', name:'슬라임', icon:'💧', role:'서포터', hp:340, atk:48, def:10, spd:0.95, range:130, skill:'치유 파동', desc:'아군 전체 체력 +115 회복' },
+  { id:'lizard', name:'리자드맨', icon:'🦎', role:'브루저', hp:410, atk:56, def:13, spd:1.05, range:45, skill:'꼬리 강타', desc:'단일 대상 185% 피해 + 1.2초 기절' },
+  { id:'kobold', name:'코볼트', icon:'🐺', role:'암살자', hp:290, atk:68, def:7, spd:1.35, range:42, skill:'기습 단검', desc:'후열 적 급습 200% 피해' },
+  { id:'harpy', name:'하피', icon:'🦅', role:'원거리', hp:280, atk:66, def:6, spd:1.25, range:155, skill:'폭풍 깃털', desc:'적 2명에게 145% 광역 피해' },
+  { id:'ogre', name:'오우거', icon:'👹', role:'브루저', hp:490, atk:52, def:18, spd:0.8, range:45, skill:'대지 분쇄', desc:'전방 범위 170% 피해' },
+  { id:'ent', name:'고목 엔트', icon:'🌳', role:'탱커', hp:530, atk:36, def:32, spd:0.78, range:44, skill:'덩굴 속박', desc:'적 에이스 1.5초 속박 + 자가 회복' },
+  { id:'dryad', name:'드라이어드', icon:'🧚', role:'서포터', hp:320, atk:50, def:9, spd:1.0, range:145, skill:'생명의 숲', desc:'최저 체력 아군 +160 치유 및 방어 강화' },
+  { id:'mimic', name:'미믹', icon:'📦', role:'탱커', hp:480, atk:44, def:28, spd:0.85, range:42, skill:'탐욕의 이빨', desc:'피해량 160% 흡혈 공격' },
+  { id:'gargoyle', name:'가고일', icon:'🦇', role:'탱커', hp:470, atk:42, def:30, spd:0.9, range:44, skill:'석화 응시', desc:'대상 1.4초 석화(기절) + 방어 증가' },
+  { id:'imp', name:'임프', icon:'👿', role:'마법사', hp:270, atk:74, def:5, spd:1.1, range:160, skill:'지옥 화염구', desc:'적 전체에게 135% 마법 광역 피해' },
+  { id:'shaman', name:'오크 샤먼', icon:'🔮', role:'서포터', hp:330, atk:54, def:10, spd:1.0, range:140, skill:'피의 갈망', desc:'아군 전원 공격력 +25% 버프 & 소량 치유' },
+  { id:'basilisk', name:'바실리스크', icon:'🐍', role:'마법사', hp:360, atk:62, def:14, spd:0.95, range:120, skill:'맹독 브레스', desc:'적 전열 중독 + 165% 피해' },
+  { id:'manticore', name:'맨티코어', icon:'🦁', role:'브루저', hp:430, atk:64, def:15, spd:1.12, range:48, skill:'맹수 포효', desc:'220% 단일 처형 일격' }
+];
+
+const TRAITS = ['철갑', '흡혈귀', '광전사', '신속', '현자', '맹독'];
+const GRADES = ['D', 'C', 'B', 'A', 'S'];
+const GRADE_MULT = { D:1.0, C:1.35, B:1.8, A:2.4, S:3.2 };
+
+const ARCHETYPES = [
+  { id:'balance', name:'⚖️ 정석 밸런스형 (추천)', desc:'골렘(전열) + 스켈레톤 궁수(후열) + 슬라임(후열) / 예비: 리자드맨', team:[['golem','front'],['archer','back'],['slime','back'],['lizard','front']] },
+  { id:'aggro', name:'⚔️ 맹공 돌격형 (속공)', desc:'리자드맨(전열) + 코볼트(후열) + 하피(후열) / 예비: 오우거', team:[['lizard','front'],['kobold','back'],['harpy','back'],['ogre','front']] },
+  { id:'defense', name:'🛡️ 철벽 수비형 (반사)', desc:'골렘(전열) + 고목 엔트(전열) + 드라이어드(후열) / 예비: 미믹', team:[['golem','front'],['ent','front'],['dryad','back'],['mimic','front']] },
+  { id:'arcane', name:'🔮 비전 주술형 (광역)', desc:'가고일(전열) + 임프(후열) + 오크 샤먼(후열) / 예비: 바실리스크', team:[['gargoyle','front'],['imp','back'],['shaman','back'],['basilisk','front']] }
+];
+
+const SEASONS = [
+  { name:'📜 표준 메타 (기본 능력치)', mod:{} },
+  { name:'🌑 그림자 시즌 (원거리/암살 치명+20%)', mod:{ crit:0.2 } },
+  { name:'🛡️ 강철 시즌 (전열 방어력 +25%)', mod:{ frontDef:1.25 } },
+  { name:'🔥 광기 시즌 (모든 스킬 위력 +25%)', mod:{ skill:1.25 } }
+];
+
+// ================= 2. 영구 메타 데이터 (localStorage) =================
+let meta = JSON.parse(localStorage.getItem('mcm_meta_v53') || 'null') || {
+  soulStones: 0,
+  maxAscension: 0,
+  upgrades: { startGold: 0, maxRoster: 0, trainExp: 0 },
+  hallOfFame: [],
+  inheritedGene: null
+};
+function saveMeta() { localStorage.setItem('mcm_meta_v53', JSON.stringify(meta)); }
+
+// ================= 3. 게임 상태 =================
+let state = {
+  round: 1,
+  gold: 600,
+  debt: 400,
+  debtTimer: 3,
+  ascension: 0,
+  abyssMode: false,
+  selectedArchetype: 'balance',
+  roster: [],
+  shopPool: [],
+  enemyTeam: [],
+  scouted: false,
+  currentTab: 'roster',
+  speed: 1,
+  inBattle: false,
+  battleTimer: 0,
+  units: [],
+  particles: [],
+  selectedInheritIdx: 0
+};
+
+// ================= 4. Web Audio API 사운드 엔진 =================
+let audioCtx = null;
+let soundEnabled = true;
+let bgmInterval = null;
+
+function initAudio() {
+  if (!audioCtx) {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (AudioContext) audioCtx = new AudioContext();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  const hint = document.getElementById('soundHint');
+  if (hint) hint.style.display = 'none';
+}
+document.addEventListener('pointerdown', initAudio, { once: true });
+
+function toggleSound() {
+  initAudio();
+  soundEnabled = !soundEnabled;
+  document.getElementById('soundToggleBtn').textContent = soundEnabled ? '🔊' : '🔇';
+  if (!soundEnabled && bgmInterval) { clearInterval(bgmInterval); bgmInterval = null; }
+}
+
+function playTone(freq, type, dur, vol=0.08, slide=0) {
+  if (!soundEnabled || !audioCtx) return;
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), audioCtx.currentTime + dur);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  } catch(e) {}
+}
+
+function sfxHit(isCrit) {
+  playTone(isCrit ? 520 : 160, isCrit ? 'sawtooth' : 'triangle', 0.09, isCrit ? 0.1 : 0.06, -90);
+}
+function sfxSkill(isHeal) {
+  if (isHeal) { playTone(523, 'sine', 0.12, 0.08); setTimeout(()=>playTone(659, 'sine', 0.15, 0.08), 70); }
+  else { playTone(320, 'square', 0.18, 0.08, 220); }
+}
+function sfxCoin() {
+  playTone(987, 'sine', 0.08, 0.07); setTimeout(()=>playTone(1318, 'sine', 0.14, 0.07), 65);
+}
+function sfxMerge() {
+  [523, 659, 783, 1046].forEach((f,i)=> setTimeout(()=>playTone(f, 'triangle', 0.16, 0.09), i*75));
+}
+function sfxHorn() {
+  playTone(146, 'sawtooth', 0.35, 0.1, 35);
+}
+function startBattleBgm() {
+  if (!soundEnabled || bgmInterval) return;
+  const notes = [220, 220, 261, 293, 329, 293, 261, 196];
+  let step = 0;
+  bgmInterval = setInterval(() => {
+    if (!state.inBattle || !soundEnabled) { clearInterval(bgmInterval); bgmInterval = null; return; }
+    playTone(notes[step % notes.length], 'square', 0.14, 0.025);
+    step++;
+  }, 260);
+}
+
+// ================= 5. 초기화 및 시작 설정 =================
+function createMonsterInstance(baseId, grade='D', pos='front', customTrait=null) {
+  const base = MONSTERS.find(m => m.id === baseId) || MONSTERS[0];
+  const mult = GRADE_MULT[grade];
+  const trait = customTrait || TRAITS[Math.floor(Math.random() * TRAITS.length)];
+  return {
+    uid: Math.random().toString(36).slice(2, 9),
+    id: base.id,
+    name: base.name,
+    icon: base.icon,
+    role: base.role,
+    grade,
+    pos,
+    trait,
+    exp: 0,
+    maxHp: Math.round(base.hp * mult * (trait === '철갑' ? 1.12 : 1)),
+    atk: Math.round(base.atk * mult * (trait === '광전사' ? 1.12 : 1)),
+    def: Math.round(base.def * mult * (trait === '철갑' ? 1.15 : 1)),
+    spd: +(base.spd * (trait === '신속' ? 1.12 : 1)).toFixed(2),
+    range: base.range,
+    skill: base.skill,
+    desc: base.desc,
+    deployed: false
+  };
+}
+
+function openStartSetupModal() {
+  const list = document.getElementById('archetypeList');
+  list.innerHTML = ARCHETYPES.map(a => `
+    <div class="archetype-card ${state.selectedArchetype===a.id?'selected':''}" onclick="selectArchetype('${a.id}')">
+      <div style="font-size:13px; font-weight:800; color:var(--text);">${a.name}</div>
+      <div style="font-size:11px; color:var(--muted); margin-top:3px;">${a.desc}</div>
+    </div>
+  `).join('');
+  document.getElementById('maxAscLabel').textContent = meta.maxAscension;
+  const ascSel = document.getElementById('ascSelect');
+  ascSel.innerHTML = '';
+  for (let i = 0; i <= meta.maxAscension; i++) {
+    ascSel.innerHTML += `<option value="${i}">승천 ${i}단계 (${i===0?'기본':'적 스펙 +'+i*8+'%'})</option>`;
+  }
+  document.getElementById('previewSeasonBadge').textContent = '1~3R: ' + SEASONS[0].name.split(' ')[1];
+  openModal('startModal');
+}
+
+function selectArchetype(id) {
+  state.selectedArchetype = id;
+  openStartSetupModal();
+}
+
+function confirmStartGame() {
+  initAudio();
+  state.ascension = parseInt(document.getElementById('ascSelect').value || '0', 10);
+  state.round = 1;
+  state.abyssMode = false;
+  state.gold = 600 + meta.upgrades.startGold * 100;
+  state.debt = Math.round(400 * (1 + state.ascension * 0.15));
+  state.debtTimer = 3;
+  state.inBattle = false;
+
+  const arch = ARCHETYPES.find(a => a.id === state.selectedArchetype) || ARCHETYPES[0];
+  state.roster = arch.team.map(([id, pos], idx) => {
+    const m = createMonsterInstance(id, 'D', pos);
+    if (idx < 3) m.deployed = true;
+    return m;
+  });
+
+  if (meta.inheritedGene) {
+    const g = meta.inheritedGene;
+    const heir = createMonsterInstance(g.id, 'D', g.pos, g.trait);
+    heir.name = '🧬' + heir.name;
+    state.roster.push(heir);
+  }
+
+  generateShop();
+  generateEnemyTeam();
+  closeModal('startModal');
+  sfxCoin();
+  updateAllUI();
+  drawPreviewArena();
+}
+
+// ================= 6. 시너지 및 군단 관리 =================
+function getMaxRoster() { return 8 + meta.upgrades.maxRoster; }
+
+function getDeployed() { return state.roster.filter(m => m.deployed); }
+
+function calcSynergy(team) {
+  const roles = team.map(m => m.role);
+  const hasTank = roles.includes('탱커');
+  const hasDeal = roles.includes('원거리') || roles.includes('암살자') || roles.includes('브루저') || roles.includes('마법사');
+  const hasSupp = roles.includes('서포터');
+  if (team.length === 3 && hasTank && hasDeal && hasSupp) return { name:'⚖️ 황금 밸런스', atk:1.10, def:1.10, hp:1.0, spd:1.0, manaStart:15 };
+  const bruiserAss = roles.filter(r => r==='브루저' || r==='암살자').length;
+  if (bruiserAss >= 2) return { name:'🔥 야수 맹공', atk:1.08, def:1.0, hp:1.0, spd:1.16, manaStart:0 };
+  const tanks = roles.filter(r => r==='탱커').length;
+  if (tanks >= 2) return { name:'🛡️ 철벽 요새', atk:1.0, def:1.15, hp:1.18, spd:1.0, manaStart:0 };
+  const casters = roles.filter(r => r==='마법사' || r==='서포터').length;
+  if (casters >= 2) return { name:'🔮 비전 공명', atk:1.16, def:1.0, hp:1.0, spd:1.0, manaStart:30 };
+  const rangedAss = roles.filter(r => r==='원거리' || r==='암살자').length;
+  if (rangedAss >= 2) return { name:'🗡️ 그림자 습격', atk:1.15, def:1.0, hp:1.0, spd:1.1, manaStart:10 };
+  return { name:'⚔️ 자유 편성', atk:1.03, def:1.03, hp:1.0, spd:1.0, manaStart:0 };
+}
+
+function toggleDeploy(uid) {
+  if (state.inBattle) return;
+  const m = state.roster.find(x => x.uid === uid);
+  if (!m) return;
+  if (m.deployed) {
+    m.deployed = false;
+  } else {
+    if (getDeployed().length >= 3) { logMsg('⚠️ 최대 3마리까지 출전할 수 있습니다.'); return; }
+    m.deployed = true;
+  }
+  updateAllUI();
+  drawPreviewArena();
+}
+
+function togglePos(uid, e) {
+  e.stopPropagation();
+  if (state.inBattle) return;
+  const m = state.roster.find(x => x.uid === uid);
+  if (!m) return;
+  m.pos = m.pos === 'front' ? 'back' : 'front';
+  updateAllUI();
+  drawPreviewArena();
+}
+
+function sellMonster(uid) {
+  if (state.inBattle) return;
+  if (state.roster.length <= 3) { logMsg('⚠️ 최소 3마리의 마물은 보유해야 합니다.'); return; }
+  const idx = state.roster.findIndex(x => x.uid === uid);
+  if (idx === -1) return;
+  const m = state.roster[idx];
+  const val = Math.round(75 * GRADE_MULT[m.grade]);
+  state.gold += val;
+  state.roster.splice(idx, 1);
+  sfxCoin();
+  logMsg(`💰 ${m.name}(${m.grade}) 방출 완료 (+${val}G)`);
+  updateAllUI();
+  drawPreviewArena();
+}
+
+// ================= 7. 상점, 합성, 적 생성 =================
+function generateShop() {
+  const maxGradeIdx = Math.min(4, Math.floor((state.round - 1) / 4));
+  state.shopPool = [];
+  for (let i = 0; i < 4; i++) {
+    const base = MONSTERS[Math.floor(Math.random() * MONSTERS.length)];
+    const gIdx = Math.max(0, maxGradeIdx - (Math.random() < 0.65 ? 1 : 0));
+    const grade = GRADES[gIdx];
+    const cost = Math.round(130 * GRADE_MULT[grade]);
+    state.shopPool.push({ ...createMonsterInstance(base.id, grade, base.role==='탱커'||base.role==='브루저'?'front':'back'), cost });
+  }
+}
+
+function buyShopMonster(idx) {
+  const item = state.shopPool[idx];
+  if (!item) return;
+  if (state.gold < item.cost) { logMsg('⚠️ 골드가 부족합니다.'); return; }
+  if (state.roster.length >= getMaxRoster()) { logMsg('⚠️ 군단 보유 한도가 가득 찼습니다.'); return; }
+  state.gold -= item.cost;
+  const newMon = createMonsterInstance(item.id, item.grade, item.pos, item.trait);
+  state.roster.push(newMon);
+  state.shopPool.splice(idx, 1);
+  sfxCoin();
+  logMsg(`✨ ${newMon.name}(${newMon.grade}) 영입 완료!`);
+  updateAllUI();
+}
+
+function rerollShop() {
+  if (state.gold < 50) { logMsg('⚠️ 리롤 비용(50G)이 부족합니다.'); return; }
+  state.gold -= 50;
+  generateShop();
+  sfxCoin();
+  updateAllUI();
+}
+
+function mergeMonsters(id, grade) {
+  const same = state.roster.filter(m => m.id === id && m.grade === grade);
+  if (same.length < 2) return;
+  const gIdx = GRADES.indexOf(grade);
+  if (gIdx >= 4) return;
+  const nextGrade = GRADES[gIdx + 1];
+  const wasDeployed = same[0].deployed || same[1].deployed;
+  const pos = same[0].pos;
+  state.roster = state.roster.filter(m => m.uid !== same[0].uid && m.uid !== same[1].uid);
+  const evolved = createMonsterInstance(id, nextGrade, pos, same[0].trait);
+  if (wasDeployed && getDeployed().length < 3) evolved.deployed = true;
+  state.roster.push(evolved);
+  sfxMerge();
+  logMsg(`⚡ 합성 진화 성공! ${evolved.name} [${nextGrade}등급] 탄생!`);
+  updateAllUI();
+  drawPreviewArena();
+}
+
+function generateEnemyTeam() {
+  const isBoss = state.round % 5 === 0;
+  const baseGradeIdx = Math.min(4, Math.floor((state.round - 1) / 4));
+  const scale = (1 + state.ascension * 0.08) * (state.round > 20 ? Math.pow(1.12, state.round - 20) : 1);
+  state.enemyTeam = [];
+  for (let i = 0; i < 4; i++) {
+    const base = MONSTERS[Math.floor(Math.random() * MONSTERS.length)];
+    const gIdx = isBoss && i === 0 ? Math.min(4, baseGradeIdx + 1) : baseGradeIdx;
+    const m = createMonsterInstance(base.id, GRADES[gIdx], i < 2 ? 'front' : 'back');
+    if (isBoss && i === 0) m.name = '👑' + (state.round === 20 ? '성황청 대장' : '토벌대장');
+    m.maxHp = Math.round(m.maxHp * scale);
+    m.atk = Math.round(m.atk * scale);
+    m.def = Math.round(m.def * scale);
+    state.enemyTeam.push(m);
+  }
+  state.scouted = false;
+}
+
+// ================= 8. 전술 밴픽 & 전투 시뮬레이션 =================
+function startBanPick() {
+  if (state.inBattle) return;
+  const deployed = getDeployed();
+  if (deployed.length < 3) { logMsg('⚠️ 출전할 마물 3마리를 먼저 배치하세요!'); return; }
+  const bet = parseInt(document.getElementById('betSelect').value, 10);
+  if (state.gold < bet) { logMsg('⚠️ 베팅할 골드가 부족합니다.'); return; }
+
+  const grid = document.getElementById('enemyBanGrid');
+  grid.innerHTML = state.enemyTeam.map((m, idx) => `
+    <div class="ban-item" onclick="confirmBan(${idx})">
+      <div style="font-size:24px;">${m.icon}</div>
+      <div style="font-size:12px; font-weight:800; margin-top:4px;">${state.scouted || idx===0 ? m.name : '미확인 적'} [${m.grade}]</div>
+      <div style="font-size:10px; color:var(--muted);">${state.scouted || idx===0 ? m.role : '정찰 필요'}</div>
+    </div>
+  `).join('');
+  openModal('banModal');
+}
+
+function confirmBan(enemyBanIdx) {
+  closeModal('banModal');
+  const finalEnemies = state.enemyTeam.filter((_, i) => i !== enemyBanIdx).slice(0, 3);
+
+  // 상대도 내 군단 중 가장 강한 1마리를 밴하고 예비 전력이 자동 대체
+  let myPool = [...state.roster];
+  const deployed = myPool.filter(m => m.deployed);
+  deployed.sort((a,b) => b.maxHp - a.maxHp);
+  const bannedMine = deployed[0];
+  let finalAllies = myPool.filter(m => m.deployed && m.uid !== bannedMine.uid);
+  const bench = myPool.find(m => !m.deployed && m.uid !== bannedMine.uid);
+  if (bench) {
+    finalAllies.push(bench);
+    logMsg(`🚫 상대가 [${bannedMine.name}] 밴! 예비 [${bench.name}] 긴급 투입!`);
+  } else {
+    finalAllies = getDeployed();
+  }
+
+  launchBattle(finalAllies, finalEnemies);
+}
+
+function launchBattle(allies, enemies) {
+  initAudio();
+  sfxHorn();
+  state.inBattle = true;
+  state.battleTimer = 0;
+  state.particles = [];
+  document.getElementById('fightBtn').disabled = true;
+  document.getElementById('battleStateText').textContent = '⚔️ 교전 중';
+  startBattleBgm();
+
+  const synAlly = calcSynergy(allies);
+  const synEnemy = calcSynergy(enemies);
+  const season = SEASONS[Math.floor((state.round - 1) / 3) % SEASONS.length];
+
+  const makeUnit = (m, team, idx) => {
+    const syn = team === 'ally' ? synAlly : synEnemy;
+    const isFront = m.pos === 'front';
+    const x = team === 'ally' ? (isFront ? 155 : 75) : (isFront ? 325 : 405);
+    const y = 55 + idx * 55;
+    return {
+      ...m,
+      team,
+      x, y,
+      hp: Math.round(m.maxHp * syn.hp),
+      maxHp: Math.round(m.maxHp * syn.hp),
+      atk: Math.round(m.atk * syn.atk * (isFront ? 1 : 1.10)),
+      def: Math.round(m.def * syn.def * (isFront ? 1.10 * (season.mod.frontDef||1) : 1)),
+      spd: m.spd * syn.spd,
+      mana: syn.manaStart,
+      cd: 0.4 + idx * 0.15,
+      stun: 0,
+      ccImmune: 0,
+      flash: 0,
+      lunge: 0
+    };
+  };
+
+  state.units = [
+    ...allies.map((m, i) => makeUnit(m, 'ally', i)),
+    ...enemies.map((m, i) => makeUnit(m, 'enemy', i))
+  ];
+  requestAnimationFrame(battleLoop);
+}
+
+let lastTime = 0;
+function battleLoop(ts) {
+  if (!state.inBattle) return;
+  if (!lastTime) lastTime = ts;
+  const rawDt = Math.min(0.05, (ts - lastTime) / 1000);
+  lastTime = ts;
+  const dt = rawDt * state.speed;
+  state.battleTimer += dt;
+
+  const isEnraged = state.battleTimer >= 40;
+  if (isEnraged) document.getElementById('battleStateText').textContent = '🔥 40초 광폭화!';
+
+  // 겹침 방지 밀어내기 (Separation)
+  for (let i = 0; i < state.units.length; i++) {
+    for (let j = i + 1; j < state.units.length; j++) {
+      const a = state.units[i], b = state.units[j];
+      if (a.hp <= 0 || b.hp <= 0) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist < 42) {
+        const push = (42 - dist) * 0.5;
+        a.x -= (dx / dist) * push; a.y -= (dy / dist) * push;
+        b.x += (dx / dist) * push; b.y += (dy / dist) * push;
+      }
+    }
+  }
+
+  // 유닛 행동 업데이트
+  for (const u of state.units) {
+    if (u.hp <= 0) continue;
+    u.x = Math.max(28, Math.min(452, u.x));
+    u.y = Math.max(32, Math.min(188, u.y));
+    if (u.flash > 0) u.flash -= dt;
+    if (u.lunge > 0) u.lunge -= dt;
+    if (u.ccImmune > 0) u.ccImmune -= dt;
+    if (u.stun > 0) { u.stun -= dt; continue; }
+
+    const foes = state.units.filter(x => x.team !== u.team && x.hp > 0);
+    if (!foes.length) break;
+    foes.sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y));
+    const target = foes[0];
+    const dist = Math.hypot(target.x - u.x, target.y - u.y);
+
+    if (dist > u.range) {
+      u.x += ((target.x - u.x) / dist) * 58 * dt;
+      u.y += ((target.y - u.y) / dist) * 58 * dt;
+    } else {
+      u.cd -= dt;
+      if (u.cd <= 0) {
+        u.cd = 1 / u.spd;
+        u.lunge = 0.14;
+        u.mana += 25;
+        const enrageMult = isEnraged ? 1.6 : 1.0;
+
+        if (u.mana >= 100) {
+          u.mana = 0;
+          executeSkill(u, foes, target, enrageMult);
+        } else {
+          const isCrit = Math.random() < 0.18;
+          const rawDmg = u.atk * (isCrit ? 1.65 : 1.0) * enrageMult;
+          const dmg = Math.max(8, Math.round(rawDmg * (100 / (100 + target.def))));
+          target.hp -= dmg;
+          target.flash = 0.12;
+          target.mana += 10;
+          if (u.trait === '흡혈귀') u.hp = Math.min(u.maxHp, u.hp + Math.round(dmg * 0.2));
+          sfxHit(isCrit);
+          spawnDmgText(target.x, target.y - 18, (isCrit?'💥':'') + dmg, isCrit ? '#fbbf24' : '#ffffff');
+        }
+      }
+    }
+  }
+
+  // 파티클 업데이트
+  state.particles = state.particles.filter(p => { p.y -= 22 * dt; p.life -= dt; return p.life > 0; });
+
+  drawArena(state.units);
+
+  const allyAlive = state.units.some(u => u.team === 'ally' && u.hp > 0);
+  const enemyAlive = state.units.some(u => u.team === 'enemy' && u.hp > 0);
+  if (!allyAlive || !enemyAlive) {
+    endBattle(allyAlive);
+    return;
+  }
+  requestAnimationFrame(battleLoop);
+}
+
+function executeSkill(u, foes, target, enrageMult) {
+  if (u.role === '서포터') {
+    sfxSkill(true);
+    const allies = state.units.filter(x => x.team === u.team && x.hp > 0);
+    allies.forEach(a => {
+      const heal = Math.round(u.atk * 1.9);
+      a.hp = Math.min(a.maxHp, a.hp + heal);
+      spawnDmgText(a.x, a.y - 20, '+' + heal, '#34d399');
+    });
+    logMsg(`✨ ${u.name}의 [${u.skill}] 발동! 아군 전체 회복!`);
+  } else {
+    sfxSkill(false);
+    const targets = u.role === '마법사' ? foes : [target];
+    targets.forEach(t => {
+      const dmg = Math.max(15, Math.round(u.atk * 1.85 * enrageMult * (100 / (100 + t.def * 0.7))));
+      t.hp -= dmg;
+      t.flash = 0.18;
+      if ((u.id === 'lizard' || u.id === 'gargoyle' || u.id === 'ent') && t.ccImmune <= 0) {
+        t.stun = 1.3;
+        t.ccImmune = 4.3; // 3초 면역 포함
+        spawnDmgText(t.x, t.y - 30, '💫기절!', '#c084fc');
+      }
+      spawnDmgText(t.x, t.y - 18, '🔥' + dmg, '#38bdf8');
+    });
+    logMsg(`⚡ ${u.name}의 [${u.skill}] 적중!`);
+  }
+}
+
+function spawnDmgText(x, y, text, color) {
+  state.particles.push({ x, y, text, color, life: 0.75 });
+}
+
+function endBattle(win) {
+  state.inBattle = false;
+  lastTime = 0;
+  document.getElementById('fightBtn').disabled = false;
+  document.getElementById('battleStateText').textContent = win ? '🏆 승리!' : '💀 패배';
+
+  const bet = parseInt(document.getElementById('betSelect').value, 10);
+  if (win) {
+    const reward = 180 + state.round * 25 + bet;
+    state.gold += reward;
+    sfxCoin();
+    // 경험치 지급
+    const expGain = Math.round((35 + state.round * 3) * (1 + meta.upgrades.trainExp * 0.15));
+    state.roster.forEach(m => { if (m.deployed) m.exp = Math.min(100, m.exp + expGain); });
+    logMsg(`🎉 전투 승리! 보상 +${reward}G (베팅 포함) 획득!`);
+
+    // 20R 최종 보스 클리어 체크
+    if (state.round === 20 && !state.abyssMode) {
+      recordHallOfFame();
+      openVictoryModal();
+      return;
+    }
+  } else {
+    state.gold = Math.max(0, state.gold - bet + 70);
+    logMsg(`💔 패배... 위로금 +70G (베팅금 -${bet}G)`);
+  }
+
+  // 라운드 진행 및 빚 체크
+  state.round++;
+  state.debtTimer--;
+  if (state.debtTimer <= 0) {
+    if (state.gold >= state.debt) {
+      state.gold -= state.debt;
+      logMsg(`💸 상환일 도래! 빚 ${state.debt}G 상환 완료!`);
+      state.debt = Math.round(state.debt * 1.45);
+      state.debtTimer = 3;
+    } else {
+      alert(`💀 파산 엔딩! ${state.round - 1}라운드에서 빚(${state.debt}G)을 갚지 못해 길드가 압류되었습니다.`);
+      openStartSetupModal();
+      return;
+    }
+  }
+
+  generateShop();
+  generateEnemyTeam();
+  updateAllUI();
+  drawPreviewArena();
+}
+
+// ================= 9. 고시인성 경기장 캔버스 렌더링 =================
+function drawPreviewArena() {
+  const allies = getDeployed().map((m, i) => ({
+    ...m, team:'ally', x: m.pos==='front'?155:75, y: 55 + i*55, hp: m.maxHp, flash:0, lunge:0, stun:0
+  }));
+  const enemies = state.enemyTeam.slice(0,3).map((m, i) => ({
+    ...m, team:'enemy', name: state.scouted || i===0 ? m.name : '???', icon: state.scouted || i===0 ? m.icon : '❓',
+    x: m.pos==='front'?325:405, y: 55 + i*55, hp: m.maxHp, flash:0, lunge:0, stun:0
+  }));
+  drawArena([...allies, ...enemies]);
+}
+
+function drawArena(units) {
+  const canvas = document.getElementById('arenaCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 경기장 외곽 타원 & 중앙선 & 전/후열 가이드선
+  ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(240, 110, 215, 92, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(240, 18); ctx.lineTo(240, 202); // 중앙선
+  ctx.moveTo(115, 28); ctx.lineTo(115, 192); // 아군 전/후열 경계
+  ctx.moveTo(365, 28); ctx.lineTo(365, 192); // 적군 전/후열 경계
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 유닛 렌더링 (고시인성 밝은 뱃지 토큰 + 대형 이모지 + 고대비 이름표)
+  for (const u of units) {
+    if (u.hp <= 0) continue;
+    const isAlly = u.team === 'ally';
+    const scale = u.lunge > 0 ? 1.2 : 1.0;
+    const radius = 19 * scale;
+
+    ctx.save();
+    ctx.translate(u.x, u.y);
+
+    // 그림자
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, radius + 3, radius * 0.85, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 밝은 캐릭터 원형 뱃지 배경 (어두운 이모지도 또렷하게 부각)
+    ctx.fillStyle = u.flash > 0 ? '#ffffff' : (isAlly ? '#e0f2fe' : '#fee2e2');
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 두꺼운 팀 구분 외곽 링
+    ctx.strokeStyle = isAlly ? '#0284c7' : '#dc2626';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    // 대형 이모지
+    ctx.font = `${Math.round(23 * scale)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(u.icon, 0, 1);
+
+    // 좌상단 등급 알약 배지
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-radius - 2, -radius - 4, 15, 12);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.fillText(u.grade, -radius + 5.5, -radius + 2.5);
+
+    // HP 바
+    const hpRatio = Math.max(0, u.hp / u.maxHp);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-20, radius + 5, 40, 5);
+    ctx.fillStyle = isAlly ? '#34d399' : '#f87171';
+    ctx.fillRect(-19, radius + 6, 38 * hpRatio, 3);
+
+    // 발밑 고대비 이름표 (검은 외곽선 + 흰 굵은 글씨)
+    const shortName = u.name.replace(/^[^\w가-힣]+/, '').slice(0, 5);
+    ctx.font = 'bold 10px sans-serif';
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 3;
+    ctx.strokeText(shortName, 0, radius + 19);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(shortName, 0, radius + 19);
+
+    ctx.restore();
+  }
+
+  // 대미지 플로팅 텍스트
+  for (const p of state.particles) {
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 3;
+    ctx.strokeText(p.text, p.x, p.y);
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.text, p.x, p.y);
+  }
+}
+
+// ================= 10. 20R 우승, 명예의 전당, 심연 모드 =================
+function recordHallOfFame() {
+  const champs = getDeployed().map(m => ({ icon:m.icon, name:m.name, grade:m.grade, role:m.role, trait:m.trait }));
+  meta.hallOfFame.unshift({
+    date: new Date().toLocaleDateString('ko-KR'),
+    ascension: state.ascension,
+    archetype: ARCHETYPES.find(a=>a.id===state.selectedArchetype)?.name || '밸런스형',
+    champs
+  });
+  meta.soulStones += 3 + state.ascension * 2;
+  if (state.ascension === meta.maxAscension && meta.maxAscension < 5) meta.maxAscension++;
+  saveMeta();
+}
+
+function openVictoryModal() {
+  const deployed = getDeployed();
+  state.selectedInheritIdx = 0;
+  const renderChoices = () => {
+    document.getElementById('inheritChoices').innerHTML = deployed.map((m, i) => `
+      <div class="ban-item" style="border-color:${state.selectedInheritIdx===i?'var(--gold)':'var(--border)'}" onclick="state.selectedInheritIdx=${i}; (${renderChoices})()">
+        <div style="font-size:24px;">${m.icon}</div>
+        <div style="font-size:12px; font-weight:800;">${m.name} [${m.grade}]</div>
+        <div style="font-size:10px; color:var(--gold);">특성: ${m.trait} 계승</div>
+      </div>
+    `).join('');
+  };
+  renderChoices();
+  openModal('victoryModal');
+}
+
+function finishVictoryRun() {
+  const chosen = getDeployed()[state.selectedInheritIdx];
+  if (chosen) meta.inheritedGene = { id: chosen.id, pos: chosen.pos, trait: chosen.trait };
+  saveMeta();
+  closeModal('victoryModal');
+  openStartSetupModal();
+}
+
+function enterAbyssMode() {
+  state.abyssMode = true;
+  state.round = 21;
+  closeModal('victoryModal');
+  generateEnemyTeam();
+  updateAllUI();
+  drawPreviewArena();
+  logMsg('🔥 심연의 투기장(21R~) 진입! 한계 돌파에 도전하세요!');
+}
+
+function buySoulUpgrade(key) {
+  const cost = (meta.upgrades[key] + 1) * 2;
+  if (meta.soulStones < cost) { logMsg('⚠️ 영혼석이 부족합니다.'); return; }
+  meta.soulStones -= cost;
+  meta.upgrades[key]++;
+  saveMeta();
+  sfxMerge();
+  updateAllUI();
+}
+
+// ================= 11. UI 탭 전환 및 렌더링 =================
+function switchTab(tab, btn) {
+  state.currentTab = tab;
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTab();
+}
+
+function renderTab() {
+  const box = document.getElementById('tabContent');
+  const archName = ARCHETYPES.find(a=>a.id===state.selectedArchetype)?.name.split(' ')[1] || '밸런스형';
+  const banner = `<div class="guild-banner"><span>🚩 ${archName} 원정단 (전열 방어+10% / 후열 공격+10%)</span><span style="color:var(--purple)">🔮 ${meta.soulStones}</span></div>`;
+
+  if (state.currentTab === 'roster') {
+    // 합성 가능 쌍 찾기
+    const counts = {};
+    state.roster.forEach(m => { const k = m.id+'_'+m.grade; counts[k] = (counts[k]||0) + 1; });
+    let mergeHtml = '';
+    Object.entries(counts).forEach(([k, cnt]) => {
+      if (cnt >= 2) {
+        const [id, grade] = k.split('_');
+        if (grade !== 'S') {
+          const base = MONSTERS.find(x => x.id === id);
+          mergeHtml += `<button class="btn-buy" style="width:100%; margin-bottom:8px; background:linear-gradient(90deg,#f59e0b,#fbbf24);" onclick="mergeMonsters('${id}','${grade}')">⚡ ${base.icon}${base.name} [${grade}] 2마리 합성 진화!</button>`;
+        }
+      }
+    });
+
+    box.innerHTML = banner + mergeHtml + `<div class="grid-2">` + state.roster.map(m => `
+      <div class="mon-card ${m.deployed?'deployed':''}">
+        <div class="mon-top">
+          <div class="mon-name">${m.icon} ${m.name} <span class="grade-tag grade-${m.grade}">${m.grade}</span></div>
+        </div>
+        <div class="mon-sub">
+          <span>${m.role}</span>
+          <button class="pos-btn ${m.pos==='front'?'pos-front':'pos-back'}" onclick="togglePos('${m.uid}', event)">${m.pos==='front'?'🛡️전열':'🏹후열'}</button>
+          <span class="trait-tag">✨${m.trait}</span>
+        </div>
+        <div class="stat-row">
+          <span style="color:#f87171">❤️${m.maxHp}</span>
+          <span style="color:#fbbf24">⚔️${m.atk}</span>
+          <span style="color:#38bdf8">🛡️${m.def}</span>
+        </div>
+        <div class="exp-bar"><div class="exp-fill" style="width:${m.exp}%"></div></div>
+        <div class="card-btns">
+          <button class="btn-deploy ${m.deployed?'active':''}" onclick="toggleDeploy('${m.uid}')">${m.deployed?'해제':'배치'}</button>
+          <button class="btn-sell" onclick="sellMonster('${m.uid}')">+${Math.round(75*GRADE_MULT[m.grade])}G</button>
+        </div>
+      </div>
+    `).join('') + `</div>`;
+  } else if (state.currentTab === 'shop') {
+    box.innerHTML = banner + `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <span style="font-size:13px; font-weight:800;">🏪 용병 길드 영입 명단</span>
+        <button class="btn-mini" onclick="rerollShop()">🔄 리롤 (50G)</button>
+      </div>
+    ` + state.shopPool.map((m, idx) => `
+      <div class="shop-card">
+        <div>
+          <div style="font-size:13px; font-weight:800;">${m.icon} ${m.name} <span class="grade-tag grade-${m.grade}">${m.grade}</span> <span class="trait-tag">✨${m.trait}</span></div>
+          <div style="font-size:11px; color:var(--muted); margin-top:2px;">${m.role} | ❤️${m.maxHp} ⚔️${m.atk} 🛡️${m.def} · 스킬: ${m.skill}</div>
+        </div>
+        <button class="btn-buy" ${state.gold<m.cost?'disabled':''} onclick="buyShopMonster(${idx})">${m.cost}G</button>
+      </div>
+    `).join('');
+  } else if (state.currentTab === 'scout') {
+    box.innerHTML = banner + `
+      <div class="shop-card">
+        <div>
+          <div style="font-size:13px; font-weight:800;">🔭 다음 상대 전력 정찰</div>
+          <div style="font-size:11px; color:var(--muted);">상대 엔트리 4마리의 정체와 등급을 미리 파악합니다.</div>
+        </div>
+        <button class="btn-buy" ${state.scouted || state.gold<80?'disabled':''} onclick="if(state.gold>=80){state.gold-=80; state.scouted=true; sfxCoin(); updateAllUI(); drawPreviewArena();}">${state.scouted?'완료':'80G'}</button>
+      </div>
+      <div style="font-size:12px; font-weight:800; margin:8px 0;">상대 로스터 정보:</div>
+    ` + state.enemyTeam.map((m, i) => `
+      <div class="shop-card">
+        <div style="font-size:12px;">${state.scouted||i===0 ? `${m.icon} <b>${m.name}</b> [${m.grade}] · ${m.role} (❤️${m.maxHp} ⚔️${m.atk})` : '❓ 미확인 적 마물 (정찰 시 공개)'}</div>
+      </div>
+    `).join('');
+  } else if (state.currentTab === 'facility') {
+    box.innerHTML = banner + `
+      <div class="shop-card">
+        <div>
+          <div style="font-size:13px; font-weight:800;">💰 초기 자금 증액 (Lv.${meta.upgrades.startGold})</div>
+          <div style="font-size:11px; color:var(--muted);">새 회차 시작 골드 +100G 영구 증가</div>
+        </div>
+        <button class="btn-buy" onclick="buySoulUpgrade('startGold')">🔮 ${(meta.upgrades.startGold+1)*2}</button>
+      </div>
+      <div class="shop-card">
+        <div>
+          <div style="font-size:13px; font-weight:800;">🏰 군단 수용소 확장 (Lv.${meta.upgrades.maxRoster})</div>
+          <div style="font-size:11px; color:var(--muted);">최대 보유 마물 한도 +1칸 영구 증가</div>
+        </div>
+        <button class="btn-buy" onclick="buySoulUpgrade('maxRoster')">🔮 ${(meta.upgrades.maxRoster+1)*2}</button>
+      </div>
+      <div class="shop-card">
+        <div>
+          <div style="font-size:13px; font-weight:800;">⚔️ 훈련소 교관 배치 (Lv.${meta.upgrades.trainExp})</div>
+          <div style="font-size:11px; color:var(--muted);">전투 승리 경험치 획득량 +15% 영구 증가</div>
+        </div>
+        <button class="btn-buy" onclick="buySoulUpgrade('trainExp')">🔮 ${(meta.upgrades.trainExp+1)*2}</button>
+      </div>
+    `;
+  }
+}
+
+function updateAllUI() {
+  const tier = state.round <= 5 ? '브론즈' : state.round <= 10 ? '실버' : state.round <= 15 ? '골드' : state.round <= 20 ? '챔피언' : '심연';
+  document.getElementById('roundPill').textContent = `${state.round}${state.abyssMode?'R (심연)':'/20R'} | ${tier}`;
+  document.getElementById('goldText').textContent = state.gold;
+  document.getElementById('debtText').textContent = `💸 빚 ${state.debt}G (${state.debtTimer}R남음)`;
+  document.getElementById('ascText').textContent = `승천 ${state.ascension}`;
+  const season = SEASONS[Math.floor((state.round - 1) / 3) % SEASONS.length];
+  document.getElementById('seasonText').textContent = season.name.split(' (')[0];
+  document.getElementById('deployCount').textContent = getDeployed().length;
+  document.getElementById('rosterCountNav').textContent = state.roster.length;
+  document.getElementById('activeSynergyText').textContent = calcSynergy(getDeployed()).name;
+
+  // 도감 및 전당 갱신
+  document.getElementById('codexList').innerHTML = MONSTERS.map(m => `
+    <div style="padding:6px 0; border-bottom:1px solid var(--border);">
+      <b>${m.icon} ${m.name}</b> (${m.role}) · ❤️${m.hp} ⚔️${m.atk} 🛡️${m.def}<br>
+      <span style="color:var(--gold)">스킬 [${m.skill}]:</span> ${m.desc}
+    </div>
+  `).join('');
+
+  document.getElementById('hallList').innerHTML = meta.hallOfFame.length ? meta.hallOfFame.map(h => `
+    <div style="background:var(--card); padding:8px; border-radius:8px; margin-bottom:6px; border:1px solid var(--gold);">
+      <div style="font-weight:800; color:var(--gold);">👑 ${h.date} · 승천 ${h.ascension}단계 (${h.archetype})</div>
+      <div style="margin-top:4px;">${h.champs.map(c => `${c.icon} ${c.name}[${c.grade}/${c.trait}]`).join(' · ')}</div>
+    </div>
+  `).join('') : '<p>아직 20라운드 우승 기록이 없습니다. 첫 우승에 도전해 보세요!</p>';
+
+  renderTab();
+}
+
+function logMsg(msg) { document.getElementById('battleLog').textContent = msg; }
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+// 초기 구동
+openStartSetupModal();
+drawPreviewArena();
+</script>
+</body>
+</html>
