@@ -155,6 +155,11 @@
   .unit-info-grid dd { font-weight: 800; margin-top: 3px; }
   .unit-info-section { margin-top: 8px; font-size: 13px; line-height: 1.5; }
   .unit-info-section strong { color: var(--gold); }
+  .ban-item[aria-pressed="true"] { border-color: var(--gold); background: rgba(251,191,36,.12); }
+  .replacement-heading { margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+  .replacement-card { display: flex; flex-direction: column; gap: 6px; }
+  .replacement-card .ban-item { width: 100%; flex: 1; }
+  .replacement-card .btn-fight { width: 100%; min-height: 42px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -255,6 +260,17 @@
       <button class="btn-mini" id="unitInfoClose" type="button" onclick="closeUnitInfo()">닫기</button>
     </div>
     <div id="unitInfoBody"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="replacementModal">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="replacementTitle">
+    <div class="modal-title">
+      <span id="replacementTitle">예비 마물 선택</span>
+      <button class="btn-mini" type="button" onclick="cancelReplacement()">밴픽으로</button>
+    </div>
+    <p class="replacement-heading" id="replacementHeading"></p>
+    <div class="ban-grid" id="replacementChoices"></div>
   </div>
 </div>
 
@@ -436,6 +452,8 @@ let state = {
   particles: [],
   effects: [],
   selectedInheritIdx: 0,
+  victoryTeam: [],
+  pendingBan: null,
   // 현재 회차(골드) 시설 레벨
   facilities: {
     training: 0,  // 전 군단 공/방/체 +6%
@@ -579,6 +597,8 @@ function confirmStartGame() {
   initAudio();
   state.ascension = parseInt(document.getElementById('ascSelect').value || '0', 10);
   state.round = 1;
+  state.pendingBan = null;
+  state.victoryTeam = [];
   state.abyssMode = false;
   state.gold = 600 + meta.upgrades.startGold * 100;
   state.debt = Math.round(400 * (1 + state.ascension * 0.15));
@@ -801,24 +821,49 @@ function startBanPick() {
 
 function confirmBan(enemyBanIdx) {
   const selected = state.enemyTeam[enemyBanIdx];
-  if (state.inBattle || !selected || selected.commander) return;
+  const deployed = getDeployed();
+  if (state.inBattle || state.pendingBan || !selected || selected.commander || deployed.length !== 3) return;
   closeModal('banModal');
-  const finalEnemies = state.enemyTeam.filter((_, i) => i !== enemyBanIdx).slice(0, 3);
-
-  let myPool = [...state.roster];
-  const deployed = myPool.filter(m => m.deployed);
-  deployed.sort((a,b) => b.maxHp - a.maxHp);
-  const bannedMine = deployed[0];
-  let finalAllies = myPool.filter(m => m.deployed && m.uid !== bannedMine.uid);
-  const bench = myPool.find(m => !m.deployed && m.uid !== bannedMine.uid);
-  if (bench) {
-    finalAllies.push(bench);
-    logMsg(`🚫 상대가 [${bannedMine.name}] 밴! 예비 [${bench.name}] 긴급 투입!`);
-  } else {
-    finalAllies = getDeployed();
+  const enemies = state.enemyTeam.filter((_, i) => i !== enemyBanIdx);
+  const reserves = state.roster.filter(m => !m.deployed);
+  if (reserves.length === 0) {
+    launchBattle(deployed, enemies);
+    return;
   }
 
-  launchBattle(finalAllies, finalEnemies);
+  const banned = deployed.reduce((highest, m) => m.maxHp > highest.maxHp ? m : highest);
+  const allies = deployed.filter(m => m !== banned);
+  state.pendingBan = { banned, allies, enemies, reserves };
+  document.getElementById('replacementHeading').textContent =
+    `상대가 ${banned.name}을(를) 밴했습니다. ${allies.map(m => m.name).join(' · ')}와 함께 출전할 마물을 고르세요.`;
+  document.getElementById('replacementChoices').innerHTML = reserves.map((m, index) => `
+    <div class="replacement-card">
+      <button class="ban-item" type="button" onclick="openUnitInfo('reserve', ${index})">
+        <div style="font-size:24px;">${m.icon}</div>
+        <strong>${m.name} [${m.grade}]</strong>
+        <div>${m.role} · ${m.pos === 'front' ? '전열' : '후열'}</div>
+        <div class="unit-info-label">정보 보기</div>
+      </button>
+      <button class="btn-fight" type="button" onclick="confirmReplacement(${index})">${m.name} 투입</button>
+    </div>
+  `).join('');
+  openModal('replacementModal');
+}
+
+function cancelReplacement() {
+  state.pendingBan = null;
+  closeModal('replacementModal');
+  startBanPick();
+}
+
+function confirmReplacement(index) {
+  const draft = state.pendingBan;
+  const reserve = draft?.reserves[index];
+  if (state.inBattle || !reserve) return;
+  state.pendingBan = null;
+  closeModal('replacementModal');
+  logMsg(`🚫 ${draft.banned.name} 밴 · ${reserve.name} 교체 출전`);
+  launchBattle([...draft.allies, reserve], draft.enemies);
 }
 
 function launchBattle(allies, enemies) {
@@ -1081,10 +1126,12 @@ function endBattle(win) {
     state.gold += reward;
     sfxCoin();
     const expGain = Math.round((35 + state.round * 3) * (1 + meta.upgrades.trainExp * 0.15));
-    state.roster.forEach(m => { if (m.deployed) m.exp = Math.min(100, m.exp + expGain); });
+    const participants = new Set(state.units.filter(u => u.team === 'ally').map(u => u.uid));
+    state.roster.forEach(m => { if (participants.has(m.uid)) m.exp = Math.min(100, m.exp + expGain); });
     logMsg(`🎉 승리! +${reward}G 획득${sponsorBonus>0?' (후원 +'+sponsorBonus+'G)':''}`);
 
     if (state.round === 20 && !state.abyssMode) {
+      state.victoryTeam = state.roster.filter(m => participants.has(m.uid));
       recordHallOfFame();
       openVictoryModal();
       return;
@@ -1254,7 +1301,7 @@ function drawArena(units) {
 
 // ================= 10. 20R 우승, 명예의 전당, 심연 모드 =================
 function recordHallOfFame() {
-  const champs = getDeployed().map(m => ({ icon:m.icon, name:m.name, grade:m.grade, role:m.role, trait:m.trait }));
+  const champs = state.victoryTeam.map(m => ({ icon:m.icon, name:m.name, grade:m.grade, role:m.role, trait:m.trait }));
   meta.hallOfFame.unshift({
     date: new Date().toLocaleDateString('ko-KR'),
     ascension: state.ascension,
@@ -1267,23 +1314,27 @@ function recordHallOfFame() {
 }
 
 function openVictoryModal() {
-  const deployed = getDeployed();
-  state.selectedInheritIdx = 0;
-  const renderChoices = () => {
-    document.getElementById('inheritChoices').innerHTML = deployed.map((m, i) => `
-      <div class="ban-item" style="border-color:${state.selectedInheritIdx===i?'var(--gold)':'var(--border)'}" onclick="state.selectedInheritIdx=${i}; (${renderChoices})()">
-        <div style="font-size:24px;">${m.icon}</div>
-        <div style="font-size:12px; font-weight:800;">${m.name} [${m.grade}]</div>
-        <div style="font-size:10px; color:var(--gold);">특성: ${m.trait} 계승</div>
-      </div>
-    `).join('');
-  };
-  renderChoices();
+  document.getElementById('inheritChoices').innerHTML = state.victoryTeam.map((m, i) => `
+    <button type="button" class="ban-item" aria-pressed="false" onclick="selectInheritance(${i})">
+      <div style="font-size:24px;">${m.icon}</div>
+      <div style="font-size:12px; font-weight:800;">${m.name} [${m.grade}]</div>
+      <div style="font-size:10px; color:var(--gold);">특성: ${m.trait} 계승</div>
+    </button>
+  `).join('');
+  selectInheritance(0);
   openModal('victoryModal');
 }
 
+function selectInheritance(index) {
+  if (!state.victoryTeam[index]) return;
+  state.selectedInheritIdx = index;
+  document.querySelectorAll('#inheritChoices button').forEach((button, i) => {
+    button.setAttribute('aria-pressed', i === index);
+  });
+}
+
 function finishVictoryRun() {
-  const chosen = getDeployed()[state.selectedInheritIdx];
+  const chosen = state.victoryTeam[state.selectedInheritIdx];
   if (chosen) meta.inheritedGene = { id: chosen.id, pos: chosen.pos, trait: chosen.trait };
   saveMeta();
   closeModal('victoryModal');
@@ -1461,7 +1512,7 @@ function describeBattleSkill(m) {
 
 let unitInfoTrigger;
 function openUnitInfo(source, index) {
-  const units = {shop: state.shopPool, roster: state.roster, enemy: state.enemyTeam};
+  const units = {shop: state.shopPool, roster: state.roster, enemy: state.enemyTeam, reserve: state.pendingBan?.reserves};
   const m = units[source]?.[index];
   if (!m) return;
   const title = document.getElementById('unitInfoTitle');
